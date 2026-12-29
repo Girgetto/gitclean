@@ -2,49 +2,20 @@
 
 # gitclean
 
-`gitclean` is a command-line utility written in Rust, designed to help developers and system administrators clean up unused `.git` directories. It provides an interactive interface to navigate through directories starting from where you initialize the `gitclean` command. You can then choose which `.git` folders to delete using the arrow keys and the 'd' key.
+`gitclean` is an interactive terminal tool, written in Rust, that finds every `.git` folder under the current directory and lets you delete the ones you no longer need.
+
+**[See the demo on the website](https://girgetto.github.io/gitclean/)**
 
 ## Features
 
-- **Interactive Navigation**: Easily navigate through your file system starting from the current directory.
-- **Safe Deletion**: Preview and select `.git` directories before deciding to delete them.
-- **Efficient Clean-up**: Quickly free up space and declutter your development environment.
+- **Live results**: folders appear as they are found, and you can start working before the scan finishes.
+- **You choose what goes**: nothing is deleted until you press `d` on a folder, and only its `.git` is removed. Your project files stay where they are.
+- **Fast**: the scan runs in the background and skips the contents of each `.git` folder.
+- **No setup**: a single binary for Linux, macOS and Windows, with nothing to configure.
 
-## Requirements
+## Install
 
-- To build from source: [Rust](https://www.rust-lang.org/tools/install) 1.70 or later (includes `cargo`)
-- The [pre-built binaries](#download-the-pre-built-binary) have no requirements
-
-## Usage
-
-### Run from source
-
-Clone the repository and run directly with Cargo:
-
-```bash
-git clone https://github.com/Girgetto/gitclean.git
-cd gitclean
-cargo run --release
-```
-
-`gitclean` starts in the **current working directory**, so `cd` to the root you want to scan before running it.
-
-### Install globally
-
-Install the binary into `~/.cargo/bin` so it is available anywhere on your `PATH`:
-
-```bash
-cargo install --path .
-```
-
-Then launch it from any directory:
-
-```bash
-cd ~/projects
-gitclean
-```
-
-### Download the pre-built binary
+### Pre-built binary
 
 No Rust or `cargo` needed. Download the file for your platform from the [latest release](https://github.com/Girgetto/gitclean/releases/latest):
 
@@ -56,7 +27,7 @@ No Rust or `cargo` needed. Download the file for your platform from the [latest 
 | macOS (Intel) | `gitclean-x86_64-apple-darwin.tar.gz` |
 | Windows (x86_64) | `gitclean-x86_64-pc-windows-msvc.zip` |
 
-On Linux and macOS, extract it and move it to your `PATH`, for example:
+On Linux and macOS, download it, extract it and move it to your `PATH`. For example, on an Apple Silicon Mac:
 
 ```bash
 curl -L https://github.com/Girgetto/gitclean/releases/latest/download/gitclean-aarch64-apple-darwin.tar.gz | tar xz
@@ -68,6 +39,45 @@ If you downloaded it with a browser on macOS and it is blocked, run `xattr -d co
 
 On Windows, extract the zip and put `gitclean.exe` in a folder on your `PATH`.
 
-## Releasing
+### With Cargo
 
-Pushing a `v*` tag, or publishing a release with a new tag on GitHub, builds the binaries and attaches them to that release. To add binaries to an existing tag, run the **Release** workflow manually from the Actions tab.
+Requires [Rust](https://www.rust-lang.org/tools/install) 1.70 or later:
+
+```bash
+cargo install --git https://github.com/Girgetto/gitclean.git
+```
+
+## Usage
+
+`gitclean` scans from the **current directory**, so `cd` to the folder you want to clean first:
+
+```bash
+cd ~/projects
+gitclean
+```
+
+| Key | Action |
+| --- | --- |
+| `↑` / `↓` | Move through the list |
+| `d` | Delete the selected `.git` folder |
+| `q` | Quit |
+
+> [!WARNING]
+> Deleting is immediate and permanent. `gitclean` lists every `.git` folder, including ones you still use, and `d` does not ask for confirmation. Your files stay, but the repository's local history, branches and unpushed commits are gone.
+
+## Development
+
+```bash
+git clone https://github.com/Girgetto/gitclean.git
+cd gitclean
+cargo run --release
+```
+
+This scans the `gitclean` checkout itself, so be careful not to delete its own `.git` folder.
+
+### Releasing
+
+1. Update the version in `Cargo.toml`, `Cargo.lock` and the badge in `docs/index.html`, and merge to `main`.
+2. Publish a GitHub release with a new matching tag, such as `v0.1.3`. The **Release** workflow builds the binaries and attaches them.
+
+To add binaries to an existing tag, run the **Release** workflow manually from the Actions tab.

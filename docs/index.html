@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="gitclean is an interactive terminal tool that finds .git folders and lets you delete the ones you no longer need. Linux, macOS and Windows." />
   <title>gitclean — Clean up unused .git directories</title>
   <style>
     :root {
@@ -175,28 +176,80 @@
       font-family: "SF Mono", "Fira Code", monospace;
     }
 
+    /* The shell and the app share one grid cell, so switching never resizes the page. */
     .terminal-body {
+      display: grid;
       background: #0c1117;
-      padding: 1.5rem 1.75rem;
+      padding: 1.25rem 1.5rem;
       font-family: "SF Mono", "Fira Code", "Cascadia Code", Consolas, monospace;
-      font-size: 0.82rem;
-      line-height: 1.8;
-      overflow-x: auto;
+      font-size: clamp(0.56rem, 2.3vw, 0.85rem);
+      line-height: 1.7;
+      text-align: left;
+      overflow: hidden;
     }
 
-    .t-dim   { color: #4b5563; }
-    .t-green { color: #3fb950; }
-    .t-blue  { color: #58a6ff; }
-    .t-red   { color: #f85149; }
-    .t-cyan  { color: #76e3ea; }
-    .t-yellow{ color: #e3b341; }
-    .t-white { color: #c9d1d9; }
-    .t-bold  { font-weight: 700; }
+    .screen { grid-area: 1 / 1; min-width: 0; visibility: hidden; }
+    .screen.on { visibility: visible; }
 
-    .prompt::before {
-      content: "$ ";
-      color: var(--accent2);
+    .shell { white-space: pre-wrap; }
+    .shell .ps { color: var(--accent2); }
+    .shell .cursor {
+      display: inline-block;
+      width: 0.6em;
+      height: 1.15em;
+      vertical-align: text-bottom;
+      background: var(--text);
     }
+
+    .app-logo {
+      width: max-content;
+      margin: 0 auto 0.75rem;
+      font: inherit;
+      line-height: 1.25;
+    }
+
+    .app-table {
+      border: 1px solid #6e7681;
+      min-height: 15.3em;
+      padding: 0.2em 0;
+    }
+
+    .app-head { padding-left: 2ch; margin-bottom: 0.85em; font-weight: 700; }
+    .app-row { white-space: pre; }
+    .app-row.sel { background: var(--text); color: #0c1117; }
+    .app-status { text-align: center; margin-top: 0.75rem; }
+
+    .demo-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      min-height: 3.75rem;
+      padding: 0.5rem 1rem;
+      background: #21262d;
+      border-top: 1px solid var(--border);
+      text-align: left;
+      font-size: 0.88rem;
+      line-height: 1.4;
+    }
+
+    .demo-caption { flex: 1; }
+    .demo-key[hidden] { display: none; }
+    .demo-key { background: var(--accent); border-color: var(--accent); color: #000; }
+
+    .demo-toggle, .copy-btn {
+      flex-shrink: 0;
+      background: #374151;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.78rem;
+      padding: 0.25rem 0.7rem;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .demo-toggle { min-width: 4.5rem; }
+    .demo-toggle:hover, .copy-btn:hover { background: #4b5563; }
 
     /* ── SECTION LAYOUT ── */
     section {
@@ -273,16 +326,21 @@
       gap: 0;
       border-bottom: 1px solid var(--border);
       margin-bottom: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
     }
 
     .tab {
+      background: none;
+      border: none;
+      font-family: inherit;
+      white-space: nowrap;
       padding: 0.55rem 1.2rem;
       cursor: pointer;
       font-size: 0.88rem;
       font-weight: 600;
       color: var(--muted);
       border-bottom: 2px solid transparent;
-      margin-bottom: -1px;
       transition: color 0.2s, border-color 0.2s;
       user-select: none;
     }
@@ -301,34 +359,6 @@
     }
 
     .tab-content.active { display: block; }
-
-    .code-block {
-      position: relative;
-    }
-
-    .code-block pre {
-      padding: 1.25rem 1.5rem;
-      font-family: "SF Mono", "Fira Code", Consolas, monospace;
-      font-size: 0.85rem;
-      line-height: 1.85;
-      overflow-x: auto;
-    }
-
-    .code-block .copy-btn {
-      position: absolute;
-      top: 0.6rem;
-      right: 0.75rem;
-      background: #374151;
-      border: 1px solid var(--border);
-      color: var(--muted);
-      font-size: 0.75rem;
-      padding: 0.2rem 0.6rem;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: background 0.2s, color 0.2s;
-    }
-
-    .code-block .copy-btn:hover { background: #4b5563; color: var(--text); }
 
     .code-step {
       display: flex;
@@ -356,7 +386,12 @@
       margin-top: 0.15rem;
     }
 
-    .code-step-body { flex: 1; }
+    .code-step-body { flex: 1; min-width: 0; }
+
+    .code-line { display: flex; align-items: center; gap: 0.5rem; }
+    .code-line code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
+    .code-step-body p + .code-line ~ p { margin-top: 0.75rem; }
+    .code-step-body a { color: var(--accent); }
 
     .code-step-body p {
       font-size: 0.88rem;
@@ -413,6 +448,15 @@
       color: var(--muted);
     }
 
+    .note {
+      margin-top: 1.5rem;
+      padding: 0.9rem 1.1rem;
+      background: var(--surface);
+      border: 1px solid var(--danger);
+      border-radius: 6px;
+      font-size: 0.92rem;
+    }
+
     /* ── STACK BADGES ── */
     .stack-list {
       display: flex;
@@ -453,6 +497,11 @@
       .hero { padding: 3rem 1rem 2.5rem; }
       section { padding: 3rem 1rem; }
       .hero h1 { font-size: 2rem; }
+      .terminal-body { padding: 1rem 0.75rem; }
+      .app-status { min-height: 3.4em; }
+      nav { padding: 0.75rem 1rem; }
+      .nav-links { gap: 0.75rem; }
+      .nav-links a { font-size: 0.82rem; }
     }
   </style>
 </head>
@@ -483,9 +532,9 @@
 
   <h1>Clean up your<br><span>stale .git directories</span></h1>
   <p>
-    A fast, interactive terminal utility written in Rust to find and safely
-    delete unused <code style="background:#1f2937;padding:2px 6px;border-radius:4px;font-size:.9em">.git</code>
-    folders across your file system.
+    An interactive terminal tool, written in Rust, that finds every
+    <code style="background:#1f2937;padding:2px 6px;border-radius:4px;font-size:.9em">.git</code>
+    folder under a directory and lets you delete the ones you no longer need.
   </p>
 
   <div class="hero-actions">
@@ -499,34 +548,41 @@
     </a>
   </div>
 
-  <!-- Terminal mockup -->
-  <div class="terminal-wrapper">
+  <!-- Terminal demo. This markup is the still frame shown without JavaScript or
+       with reduced motion; the script at the end of the page animates it. -->
+  <div class="terminal-wrapper" id="demo">
     <div class="terminal-bar">
       <span class="dot dot-red"></span>
       <span class="dot dot-yellow"></span>
       <span class="dot dot-green"></span>
-      <span class="terminal-title">bash — gitclean</span>
+      <span class="terminal-title">~/projects</span>
     </div>
-    <div class="terminal-body">
-<pre><span class="t-dim">~/projects</span>
-<span class="prompt t-green">gitclean</span>
-
-<span class="t-cyan t-bold">
- ██████╗ ██╗████████╗ ██████╗██╗     ███████╗ █████╗ ███╗  ██╗
-██╔════╝ ██║╚══██╔══╝██╔════╝██║     ██╔════╝██╔══██╗████╗ ██║
-██║  ███╗██║   ██║   ██║     ██║     █████╗  ███████║██╔██╗██║
-██║   ██║██║   ██║   ██║     ██║     ██╔══╝  ██╔══██║██║╚████║
-╚██████╔╝██║   ██║   ╚██████╗███████╗███████╗██║  ██║██║ ╚███║
- ╚═════╝ ╚═╝   ╚═╝    ╚═════╝╚══════╝╚══════╝╚═╝  ╚═╝╚═╝  ╚══╝
-</span>
-<span class="t-dim">┌──────────────────────────────────────────────────────────────┐</span>
-<span class="t-dim">│</span> <span class="t-blue">&gt;&gt;</span>  <span class="t-white">/home/user/projects/old-website/.git</span>               <span class="t-dim">│</span>
-<span class="t-dim">│</span>     /home/user/projects/archive/2021/.git               <span class="t-dim">│</span>
-<span class="t-dim">│</span>     /home/user/projects/archive/demo-app/.git           <span class="t-dim">│</span>
-<span class="t-dim">│</span>     /home/user/projects/scratch/test-proj/.git          <span class="t-dim">│</span>
-<span class="t-dim">│</span>     /home/user/projects/tmp/experiment/.git             <span class="t-dim">│</span>
-<span class="t-dim">└──────────────────────────────────────────────────────────────┘</span>
-<span class="t-dim">  [Scanning complete &mdash; 5 found]   ↑↓ navigate   d delete   q quit</span></pre>
+    <div class="terminal-body" role="img" aria-label="Demo: gitclean is run in a projects folder and lists five .git folders as it finds them. Two are selected with the arrow keys and deleted with the d key. After quitting, the project files are still there.">
+      <div class="screen shell" id="demo-shell"></div>
+      <div class="screen on" id="demo-app">
+<pre class="app-logo">  _____ _ _    _____ _
+ / ____(_) |  / ____| |
+| |  __ _| |_| |    | | ___  __ _ _ __
+| | |_ | | __| |    | |/ _ \/ _` | '_ \
+| |__| | | |_| |____| |  __/ (_| | | | |
+ \_____|_|\__|\_____|_|\___|\__,_|_| |_|</pre>
+        <div class="app-table">
+          <div class="app-head">Directories</div>
+          <div id="demo-rows">
+          <div class="app-row sel">&gt;&gt;/home/me/projects/old-website/.git</div>
+          <div class="app-row">  /home/me/projects/archive/2021/.git</div>
+          <div class="app-row">  /home/me/projects/archive/demo-app/.git</div>
+          <div class="app-row">  /home/me/projects/tmp/experiment/.git</div>
+          <div class="app-row">  /home/me/projects/my-app/.git</div>
+          </div>
+        </div>
+        <div class="app-status" id="demo-status">q: quit | d: delete | up/down: navigate</div>
+      </div>
+    </div>
+    <div class="demo-bar">
+      <kbd class="demo-key" id="demo-key" hidden></kbd>
+      <span class="demo-caption" id="demo-caption">gitclean lists every .git folder it finds. You choose which to delete.</span>
+      <button class="demo-toggle" id="demo-toggle" type="button" hidden>Pause</button>
     </div>
   </div>
 </header>
@@ -546,27 +602,27 @@
     <div class="feature-card">
       <div class="feature-icon">&#128421;&#65039;</div>
       <h3>Interactive TUI</h3>
-      <p>Powered by <strong>ratatui</strong> — a full terminal UI with scrollable lists, status bars, and smooth key-driven navigation.</p>
+      <p>A full terminal UI built with <strong>ratatui</strong>: a scrollable list and three keys to learn.</p>
     </div>
     <div class="feature-card">
       <div class="feature-icon">&#128274;</div>
-      <h3>Safe deletion</h3>
-      <p>Select exactly which directories to remove. Nothing is deleted until you press <kbd style="font-size:.75rem">d</kbd>.</p>
+      <h3>You choose what goes</h3>
+      <p>Nothing is deleted until you press <kbd style="font-size:.75rem">d</kbd> on a folder. Only its <code>.git</code> goes; your project files stay where they are.</p>
     </div>
     <div class="feature-card">
       <div class="feature-icon">&#9889;</div>
-      <h3>Blazing fast</h3>
-      <p>Written in Rust with multi-threaded scanning. Handles thousands of directories with a 16 ms poll interval for a snappy experience.</p>
+      <h3>Fast</h3>
+      <p>Written in Rust. The scan skips the contents of each <code>.git</code> folder, which can hold thousands of files.</p>
     </div>
     <div class="feature-card">
       <div class="feature-icon">&#127758;</div>
       <h3>Cross-platform</h3>
-      <p>Runs on Linux, macOS, and Windows thanks to <strong>crossterm</strong>'s portable terminal abstraction.</p>
+      <p><a href="#install" style="color:var(--accent)">Pre-built binaries</a> for Linux, macOS and Windows. No Rust needed.</p>
     </div>
     <div class="feature-card">
       <div class="feature-icon">&#128230;</div>
       <h3>Zero configuration</h3>
-      <p>No config files, no flags required. Just run <code>gitclean</code> from any directory and it figures out the rest.</p>
+      <p>No config files, no flags required. Just run <code>gitclean</code> from any directory and it scans from there.</p>
     </div>
   </div>
 </section>
@@ -577,72 +633,128 @@
 <section id="install">
   <div class="section-label">Get started</div>
   <h2>Installation</h2>
-  <p class="subtitle">Three ways to get gitclean on your machine.</p>
+  <p class="subtitle">Download a pre-built binary, or build it yourself with Cargo.</p>
 
   <div class="install-section">
     <div class="tabs">
-      <div class="tab active" onclick="switchTab(event, 'tab-cargo')">cargo install</div>
-      <div class="tab" onclick="switchTab(event, 'tab-source')">From source</div>
-      <div class="tab" onclick="switchTab(event, 'tab-binary')">Pre-built binary</div>
+      <button type="button" class="tab active" onclick="switchTab(event, 'tab-macos')">macOS</button>
+      <button type="button" class="tab" onclick="switchTab(event, 'tab-linux')">Linux</button>
+      <button type="button" class="tab" onclick="switchTab(event, 'tab-windows')">Windows</button>
+      <button type="button" class="tab" onclick="switchTab(event, 'tab-cargo')">Cargo</button>
+      <button type="button" class="tab" onclick="switchTab(event, 'tab-source')">From source</button>
     </div>
 
-    <!-- cargo install -->
-    <div id="tab-cargo" class="tab-content active">
+    <div id="tab-macos" class="tab-content active">
       <div class="code-step">
         <span class="step-num">1</span>
         <div class="code-step-body">
-          <p>Make sure Rust 1.70+ is installed, then run:</p>
-          <code>cargo install --git https://github.com/Girgetto/gitclean.git</code>
+          <p>Apple Silicon:</p>
+          <div class="code-line"><code>curl -L https://github.com/Girgetto/gitclean/releases/latest/download/gitclean-aarch64-apple-darwin.tar.gz | tar xz</code><button class="copy-btn" type="button">Copy</button></div>
+          <p>Intel:</p>
+          <div class="code-line"><code>curl -L https://github.com/Girgetto/gitclean/releases/latest/download/gitclean-x86_64-apple-darwin.tar.gz | tar xz</code><button class="copy-btn" type="button">Copy</button></div>
         </div>
       </div>
       <div class="code-step">
         <span class="step-num">2</span>
         <div class="code-step-body">
-          <p>Navigate to the directory you want to clean:</p>
-          <code>cd ~/projects &amp;&amp; gitclean</code>
-        </div>
-      </div>
-    </div>
-
-    <!-- from source -->
-    <div id="tab-source" class="tab-content">
-      <div class="code-step">
-        <span class="step-num">1</span>
-        <div class="code-step-body">
-          <p>Clone the repository:</p>
-          <code>git clone https://github.com/Girgetto/gitclean.git &amp;&amp; cd gitclean</code>
-        </div>
-      </div>
-      <div class="code-step">
-        <span class="step-num">2</span>
-        <div class="code-step-body">
-          <p>Build and run with Cargo:</p>
-          <code>cargo run --release</code>
+          <p>Move it to your PATH:</p>
+          <div class="code-line"><code>sudo mkdir -p /usr/local/bin &amp;&amp; sudo mv gitclean /usr/local/bin/</code><button class="copy-btn" type="button">Copy</button></div>
         </div>
       </div>
       <div class="code-step">
         <span class="step-num">3</span>
         <div class="code-step-body">
-          <p>Or install the binary globally:</p>
-          <code>cargo install --path .</code>
+          <p>Run it in the directory you want to clean:</p>
+          <div class="code-line"><code>cd ~/projects &amp;&amp; gitclean</code><button class="copy-btn" type="button">Copy</button></div>
         </div>
       </div>
     </div>
 
-    <!-- binary -->
-    <div id="tab-binary" class="tab-content">
+    <div id="tab-linux" class="tab-content">
       <div class="code-step">
         <span class="step-num">1</span>
         <div class="code-step-body">
-          <p>No Rust needed. Download the file for your platform (Linux, macOS or Windows) from the latest release:</p>
-          <code><a href="https://github.com/Girgetto/gitclean/releases/latest">https://github.com/Girgetto/gitclean/releases/latest</a></code>
+          <p>x86_64:</p>
+          <div class="code-line"><code>curl -L https://github.com/Girgetto/gitclean/releases/latest/download/gitclean-x86_64-unknown-linux-musl.tar.gz | tar xz</code><button class="copy-btn" type="button">Copy</button></div>
+          <p>ARM64:</p>
+          <div class="code-line"><code>curl -L https://github.com/Girgetto/gitclean/releases/latest/download/gitclean-aarch64-unknown-linux-musl.tar.gz | tar xz</code><button class="copy-btn" type="button">Copy</button></div>
         </div>
       </div>
       <div class="code-step">
         <span class="step-num">2</span>
         <div class="code-step-body">
-          <p>Extract it and move it to your PATH (Linux/macOS). On Windows, unzip it and put <strong>gitclean.exe</strong> on your PATH:</p>
-          <code>tar xzf gitclean-*.tar.gz &amp;&amp; sudo mv gitclean /usr/local/bin/</code>
+          <p>Move it to your PATH:</p>
+          <div class="code-line"><code>sudo mkdir -p /usr/local/bin &amp;&amp; sudo mv gitclean /usr/local/bin/</code><button class="copy-btn" type="button">Copy</button></div>
+        </div>
+      </div>
+      <div class="code-step">
+        <span class="step-num">3</span>
+        <div class="code-step-body">
+          <p>Run it in the directory you want to clean:</p>
+          <div class="code-line"><code>cd ~/projects &amp;&amp; gitclean</code><button class="copy-btn" type="button">Copy</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-windows" class="tab-content">
+      <div class="code-step">
+        <span class="step-num">1</span>
+        <div class="code-step-body">
+          <p><a href="https://github.com/Girgetto/gitclean/releases/latest/download/gitclean-x86_64-pc-windows-msvc.zip">Download the zip</a> (x86_64) and extract it.</p>
+        </div>
+      </div>
+      <div class="code-step">
+        <span class="step-num">2</span>
+        <div class="code-step-body">
+          <p>Move <strong>gitclean.exe</strong> to a folder on your PATH.</p>
+        </div>
+      </div>
+      <div class="code-step">
+        <span class="step-num">3</span>
+        <div class="code-step-body">
+          <p>Open a terminal in the directory you want to clean and run:</p>
+          <div class="code-line"><code>gitclean</code><button class="copy-btn" type="button">Copy</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-cargo" class="tab-content">
+      <div class="code-step">
+        <span class="step-num">1</span>
+        <div class="code-step-body">
+          <p>With <a href="https://www.rust-lang.org/tools/install">Rust</a> 1.70 or later installed, run:</p>
+          <div class="code-line"><code>cargo install --git https://github.com/Girgetto/gitclean.git</code><button class="copy-btn" type="button">Copy</button></div>
+        </div>
+      </div>
+      <div class="code-step">
+        <span class="step-num">2</span>
+        <div class="code-step-body">
+          <p>Run it in the directory you want to clean:</p>
+          <div class="code-line"><code>cd ~/projects &amp;&amp; gitclean</code><button class="copy-btn" type="button">Copy</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-source" class="tab-content">
+      <div class="code-step">
+        <span class="step-num">1</span>
+        <div class="code-step-body">
+          <p>Clone the repository:</p>
+          <div class="code-line"><code>git clone https://github.com/Girgetto/gitclean.git &amp;&amp; cd gitclean</code><button class="copy-btn" type="button">Copy</button></div>
+        </div>
+      </div>
+      <div class="code-step">
+        <span class="step-num">2</span>
+        <div class="code-step-body">
+          <p>Build and install it:</p>
+          <div class="code-line"><code>cargo install --path .</code><button class="copy-btn" type="button">Copy</button></div>
+        </div>
+      </div>
+      <div class="code-step">
+        <span class="step-num">3</span>
+        <div class="code-step-body">
+          <p>Run it in the directory you want to clean:</p>
+          <div class="code-line"><code>cd ~/projects &amp;&amp; gitclean</code><button class="copy-btn" type="button">Copy</button></div>
         </div>
       </div>
     </div>
@@ -664,7 +776,7 @@
     </div>
     <div class="key-row">
       <kbd>d</kbd>
-      <span class="key-desc">Delete selected .git directory</span>
+      <span class="key-desc">Delete the selected .git folder</span>
     </div>
     <div class="key-row">
       <kbd>q</kbd>
@@ -676,6 +788,13 @@
     <strong style="color:var(--text)">Tip:</strong>
     gitclean starts scanning as soon as it launches. Results stream in live —
     you can start navigating and deleting before the scan finishes.
+  </p>
+
+  <p class="note">
+    <strong>Deleting is immediate and permanent.</strong>
+    gitclean lists every <code>.git</code> folder, including ones you still use, and
+    <kbd>d</kbd> doesn't ask for confirmation. Your files stay, but the repository's
+    local history, branches and unpushed commits are gone.
   </p>
 </section>
 
@@ -702,17 +821,11 @@
       <span style="font-size:1.1rem">&#9000;&#65039;</span>
       <span class="lib">crossterm</span>
       <span class="desc">Cross-platform terminal</span>
-    </span>
     </div>
     <div class="stack-badge">
       <span style="font-size:1.1rem">&#128194;</span>
       <span class="lib">walkdir</span>
       <span class="desc">Directory traversal</span>
-    </div>
-    <div class="stack-badge">
-      <span style="font-size:1.1rem">&#128736;&#65039;</span>
-      <span class="lib">clap</span>
-      <span class="desc">Argument parsing</span>
     </div>
   </div>
 </section>
@@ -737,17 +850,104 @@
   }
 
   // Copy buttons
-  document.querySelectorAll('.code-block').forEach(block => {
-    const btn = block.querySelector('.copy-btn');
-    if (!btn) return;
+  document.querySelectorAll('.copy-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      const text = block.querySelector('pre').innerText;
+      const text = btn.previousElementSibling.textContent;
       navigator.clipboard.writeText(text).then(() => {
         btn.textContent = 'Copied!';
         setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
       });
     });
   });
+
+  // Terminal demo: a list of [action, delay before the next action], played in a loop.
+  (() => {
+    const $ = id => document.getElementById(id);
+    const shell = $('demo-shell'), app = $('demo-app'), rows = $('demo-rows');
+    const status = $('demo-status'), key = $('demo-key'), caption = $('demo-caption');
+    const toggle = $('demo-toggle');
+    const keys = 'q: quit | d: delete | up/down: navigate';
+    const paths = [...rows.children].map(r => r.textContent.slice(2));
+
+    let found, selected, deleted, cursor;
+
+    const show = screen => [shell, app].forEach(s => s.classList.toggle('on', s === screen));
+    const say = text => { caption.textContent = text; };
+    const press = label => { key.textContent = label; key.hidden = !label; };
+
+    function print(text, className) {
+      const span = document.createElement('span');
+      span.textContent = text;
+      if (className) span.className = className;
+      shell.insertBefore(span, cursor);
+    }
+
+    function draw(scanning) {
+      rows.replaceChildren(...paths.slice(0, found).map((path, i) => {
+        const row = document.createElement('div');
+        row.className = 'app-row' + (i === selected ? ' sel' : '');
+        row.textContent = (i === selected ? '>>' : '  ') + (deleted.has(i) ? '[deleted] ' : '') + path;
+        return row;
+      }));
+      status.textContent = scanning ? `Scanning... (${found} found) | ${keys}` : keys;
+    }
+
+    const type = text => [...text].map(c => [() => print(c), 70]);
+    const down = () => { press('↓'); selected++; draw(); };
+    const del = () => { press('d'); deleted.add(selected); draw(); };
+
+    const steps = [
+      [() => {
+        found = 0; selected = 0; deleted = new Set();
+        cursor = document.createElement('span');
+        cursor.className = 'cursor';
+        shell.replaceChildren(cursor);
+        print('$ ', 'ps');
+        show(shell); press('');
+        say('Run gitclean in the folder you want to clean.');
+      }, 1200],
+      ...type('gitclean'),
+      [() => {}, 500],
+      [() => { show(app); draw(true); say('It lists every .git folder as it finds them.'); }, 600],
+      ...paths.map(() => [() => { found++; draw(true); }, 500]),
+      [() => { draw(); say('Pick one with the arrow keys.'); }, 1400],
+      [down, 900],
+      [() => press(''), 500],
+      [() => { del(); say('Press d to delete it. There is no undo.'); }, 1900],
+      [() => { down(); say('Repeat for any others you no longer need.'); }, 900],
+      [del, 1500],
+      [() => { press('q'); say('Press q to quit.'); }, 1200],
+      [() => { show(shell); press(''); print('\n'); print('$ ', 'ps'); say('Only the .git folder is gone. Your files are still there.'); }, 900],
+      ...type('ls -A archive/2021'),
+      [() => {}, 500],
+      [() => { print('\nREADME.md  index.html  style.css\n'); print('$ ', 'ps'); }, 4000],
+    ];
+
+    let next = 0, timer = null, wanted = false, visible = true;
+
+    function tick() {
+      const [action, delay] = steps[next];
+      action();
+      next = (next + 1) % steps.length;
+      timer = setTimeout(tick, delay);
+    }
+
+    function update() {
+      toggle.textContent = wanted ? 'Pause' : 'Play';
+      const run = wanted && visible;
+      if (run && timer === null) tick();
+      if (!run) { clearTimeout(timer); timer = null; }
+    }
+
+    toggle.hidden = false;
+    toggle.addEventListener('click', () => { wanted = !wanted; update(); });
+
+    // Don't autoplay for people who ask for less motion, and stop while off screen.
+    wanted = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    visible = false;
+    update();
+    new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; update(); }).observe($('demo'));
+  })();
 </script>
 
 </body>
