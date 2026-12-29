@@ -12,7 +12,8 @@
 
 ## Requirements
 
-- [Rust](https://www.rust-lang.org/tools/install) 1.70 or later (includes `cargo`)
+- To build from source: [Rust](https://www.rust-lang.org/tools/install) 1.70 or later (includes `cargo`)
+- The [pre-built binaries](#download-the-pre-built-binary) have no requirements
 
 ## Usage
 
@@ -45,4 +46,28 @@ gitclean
 
 ### Download the pre-built binary
 
-Download the latest binary from the [releases page](https://github.com/Girgetto/gitclean/releases/tag/v0.1.0).
+No Rust or `cargo` needed. Download the file for your platform from the [latest release](https://github.com/Girgetto/gitclean/releases/latest):
+
+| Platform | File |
+| --- | --- |
+| Linux (x86_64) | `gitclean-x86_64-unknown-linux-musl.tar.gz` |
+| Linux (ARM64) | `gitclean-aarch64-unknown-linux-musl.tar.gz` |
+| macOS (Apple Silicon) | `gitclean-aarch64-apple-darwin.tar.gz` |
+| macOS (Intel) | `gitclean-x86_64-apple-darwin.tar.gz` |
+| Windows (x86_64) | `gitclean-x86_64-pc-windows-msvc.zip` |
+
+On Linux and macOS, extract it and move it to your `PATH`, for example:
+
+```bash
+curl -L https://github.com/Girgetto/gitclean/releases/latest/download/gitclean-aarch64-apple-darwin.tar.gz | tar xz
+sudo mkdir -p /usr/local/bin
+sudo mv gitclean /usr/local/bin/
+```
+
+If you downloaded it with a browser on macOS and it is blocked, run `xattr -d com.apple.quarantine gitclean`.
+
+On Windows, extract the zip and put `gitclean.exe` in a folder on your `PATH`.
+
+## Releasing
+
+Pushing a `v*` tag, or publishing a release with a new tag on GitHub, builds the binaries and attaches them to that release. To add binaries to an existing tag, run the **Release** workflow manually from the Actions tab.
