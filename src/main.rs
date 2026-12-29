@@ -1,18 +1,27 @@
+mod app;
 mod navigator;
+#[cfg(test)]
+mod test_dir;
+
+use app::App;
 use crossterm::{
-    event::{self, KeyCode, KeyEventKind},
+    event::{self, KeyEventKind},
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
     ExecutableCommand,
 };
 use navigator::find_git_repos;
 use ratatui::{
-    layout::{Constraint, Direction, Layout},
-    prelude::{CrosstermBackend, Stylize, Terminal},
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    prelude::{CrosstermBackend, Frame, Stylize, Terminal},
     style::{Color, Style},
-    text::Text,
-    widgets::{Block, Borders, Paragraph, Row, Table, TableState},
+    text::{Line, Text},
+    widgets::{
+        block::{Position, Title},
+        Block, Borders, Clear, Padding, Paragraph, Row, Table, TableState, Wrap,
+    },
 };
 use std::io::{stdout, Result};
+use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex,
@@ -20,38 +29,33 @@ use std::sync::{
 use std::thread;
 
 fn main() -> Result<()> {
+    let path = std::env::current_dir()?;
+
     stdout().execute(EnterAlternateScreen)?;
     enable_raw_mode()?;
     let mut terminal = Terminal::new(CrosstermBackend::new(stdout()))?;
     terminal.clear()?;
 
-    let path = Arc::new(
-        std::env::current_dir()
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .to_string(),
-    );
     let git_dirs = Arc::new(Mutex::new(Vec::new()));
     let scanning_done = Arc::new(AtomicBool::new(false));
 
-    let path_clone = Arc::clone(&path);
     let git_dirs_clone = Arc::clone(&git_dirs);
     let scanning_done_clone = Arc::clone(&scanning_done);
 
     thread::spawn(move || {
-        find_git_repos(&*path_clone, git_dirs_clone);
+        find_git_repos(&path, &git_dirs_clone);
         scanning_done_clone.store(true, Ordering::Relaxed);
     });
 
     let mut table_state = TableState::default();
-    table_state.select(Some(0));
-    let mut deleted_dirs: Vec<usize> = Vec::new();
+    let mut app = App::default();
 
-    loop {
+    while !app.quit {
         let is_done = scanning_done.load(Ordering::Relaxed);
         let current_paths = git_dirs.lock().unwrap().clone();
         let num_paths = current_paths.len();
+
+        table_state.select(Some(app.selected));
 
         terminal.draw(|frame| {
             let chunks = Layout::default()
@@ -84,7 +88,9 @@ fn main() -> Result<()> {
                 chunks[0],
             );
 
-            let status_text = if is_done {
+            let status_text = if let Some(error) = &app.error {
+                error.clone()
+            } else if is_done {
                 "q: quit | d: delete | up/down: navigate".to_string()
             } else {
                 format!(
@@ -106,7 +112,7 @@ fn main() -> Result<()> {
                 .iter()
                 .enumerate()
                 .map(|(i, path)| {
-                    Row::new(vec![if deleted_dirs.contains(&i) {
+                    Row::new(vec![if app.deleted.contains(&i) {
                         format!("[deleted] {}", path.display())
                     } else {
                         format!("{}", path.display())
@@ -130,36 +136,16 @@ fn main() -> Result<()> {
                 .highlight_symbol(">>");
 
             frame.render_stateful_widget(table, chunks[1], &mut table_state);
+
+            if let Some(path) = &app.confirming {
+                draw_confirmation(frame, path);
+            }
         })?;
 
         if event::poll(std::time::Duration::from_millis(16))? {
             if let event::Event::Key(key) = event::read()? {
-                let current_index = table_state.selected().unwrap_or(0);
-                match (key.kind, key.code) {
-                    (KeyEventKind::Press, KeyCode::Char('q')) => {
-                        break;
-                    }
-                    (KeyEventKind::Press, KeyCode::Char('d')) => {
-                        if num_paths > 0 {
-                            let selected_path =
-                                git_dirs.lock().unwrap().get(current_index).cloned();
-                            if let Some(selected) = selected_path {
-                                let _ = std::fs::remove_dir_all(&selected);
-                                deleted_dirs.push(current_index);
-                            }
-                        }
-                    }
-                    (KeyEventKind::Press, KeyCode::Down) => {
-                        if num_paths > 0 && current_index < num_paths - 1 {
-                            table_state.select(Some(current_index + 1));
-                        }
-                    }
-                    (KeyEventKind::Press, KeyCode::Up) => {
-                        if current_index > 0 {
-                            table_state.select(Some(current_index - 1));
-                        }
-                    }
-                    _ => {}
+                if key.kind == KeyEventKind::Press {
+                    app.handle_key(key.code, &current_paths);
                 }
             }
         }
@@ -168,4 +154,49 @@ fn main() -> Result<()> {
     stdout().execute(LeaveAlternateScreen)?;
     disable_raw_mode()?;
     Ok(())
+}
+
+fn draw_confirmation(frame: &mut Frame, path: &Path) {
+    let path = Line::from(path.display().to_string().bold());
+    let path_width = path.width();
+    let lines = vec![
+        path,
+        Line::from(""),
+        Line::from("This permanently deletes the repository's local history."),
+        Line::from("Your other files are not touched."),
+    ];
+
+    let screen = frame.size();
+    let width = screen.width.min(70);
+    // Long paths wrap, so make room for the extra lines.
+    let inner_width = width.saturating_sub(4).max(1) as usize;
+    let path_lines = ((path_width + inner_width - 1) / inner_width) as u16;
+    let height = (path_lines + 5).min(screen.height);
+    let area = Rect::new(
+        (screen.width - width) / 2,
+        (screen.height - height) / 2,
+        width,
+        height,
+    );
+
+    let block = Block::default()
+        .title(" Delete this .git folder? ")
+        .title(
+            Title::from(" y: delete | n: cancel ")
+                .position(Position::Bottom)
+                .alignment(Alignment::Center),
+        )
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::Red))
+        .padding(Padding::horizontal(1));
+
+    frame.render_widget(Clear, area);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block)
+            .style(Style::default().fg(Color::White).bg(Color::Black))
+            .alignment(Alignment::Center)
+            .wrap(Wrap { trim: true }),
+        area,
+    );
 }

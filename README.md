@@ -6,11 +6,17 @@
 
 **[See the demo on the website](https://girgetto.github.io/gitclean/)**
 
+## Why
+
+It's easy to run `git init` in the wrong folder, such as your home directory, `Documents` or the parent of all your projects. Because `.git` is hidden, you may never notice that the folder has become a repository.
+
+`gitclean` makes those hidden `.git` folders visible, so you can spot the ones that shouldn't be there and delete them.
+
 ## Features
 
 - **Live results**: folders appear as they are found, and you can start working before the scan finishes.
-- **You choose what goes**: nothing is deleted until you press `d` on a folder, and only its `.git` is removed. Your project files stay where they are.
-- **Fast**: the scan runs in the background and skips the contents of each `.git` folder.
+- **You choose what goes**: nothing is deleted until you press `d` on a folder and confirm with `y`, and only its `.git` is removed. Your project files stay where they are.
+- **Fast**: the scan reads many folders in parallel and skips the contents of each `.git` folder.
 - **No setup**: a single binary for Linux, macOS and Windows, with nothing to configure.
 
 ## Install
@@ -59,11 +65,12 @@ gitclean
 | Key | Action |
 | --- | --- |
 | `↑` / `↓` | Move through the list |
-| `d` | Delete the selected `.git` folder |
+| `d` | Delete the selected `.git` folder (asks first) |
+| `y` / `n` | Confirm or cancel the deletion |
 | `q` | Quit |
 
 > [!WARNING]
-> Deleting is immediate and permanent. `gitclean` lists every `.git` folder, including ones you still use, and `d` does not ask for confirmation. Your files stay, but the repository's local history, branches and unpushed commits are gone.
+> Deleting is permanent. `gitclean` lists every `.git` folder, including ones you still use, so check the path before you confirm. Your files stay, but the repository's local history, branches and unpushed commits are gone.
 
 ## Development
 
@@ -73,11 +80,13 @@ cd gitclean
 cargo run --release
 ```
 
-This scans the `gitclean` checkout itself, so be careful not to delete its own `.git` folder.
+Run the tests with `cargo test`.
+
+`cargo run` scans the `gitclean` checkout itself, so be careful not to delete its own `.git` folder.
 
 ### Releasing
 
 1. Update the version in `Cargo.toml`, `Cargo.lock` and the badge in `docs/index.html`, and merge to `main`.
-2. Publish a GitHub release with a new matching tag, such as `v0.1.3`. The **Release** workflow builds the binaries and attaches them.
+2. Publish a GitHub release with a new matching tag, such as `v0.1.4`. The **Release** workflow builds the binaries and attaches them.
 
 To add binaries to an existing tag, run the **Release** workflow manually from the Actions tab.
