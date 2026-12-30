@@ -16,6 +16,7 @@ It's easy to run `git init` in the wrong folder, such as your home directory, `D
 
 - **Live results**: folders appear as they are found, and you can start working before the scan finishes.
 - **You choose what goes**: nothing is deleted until you press `d` on a folder and confirm with `y`, and only its `.git` is removed. Your project files stay where they are.
+- **Spots accidents**: repositories without a single commit, as left by a stray `git init`, are marked `no commits`.
 - **Fast**: the scan reads many folders in parallel and skips the contents of each `.git` folder.
 - **No setup**: a single binary for Linux, macOS and Windows, with nothing to configure.
 
@@ -64,10 +65,12 @@ gitclean
 
 | Key | Action |
 | --- | --- |
-| `↑` / `↓` | Move through the list |
+| `↑` / `↓` or `k` / `j` | Move through the list |
+| `PgUp` / `PgDn` | Move 10 rows |
+| `Home` / `End` | Go to the first or last row |
 | `d` | Delete the selected `.git` folder (asks first) |
 | `y` / `n` | Confirm or cancel the deletion |
-| `q` | Quit |
+| `q` or `Ctrl+C` | Quit |
 
 > [!WARNING]
 > Deleting is permanent. `gitclean` lists every `.git` folder, including ones you still use, so check the path before you confirm. Your files stay, but the repository's local history, branches and unpushed commits are gone.
@@ -87,7 +90,7 @@ Run the tests with `cargo test`.
 ### Releasing
 
 1. Update the version in `Cargo.toml`, `Cargo.lock` and the badge in `docs/index.html`, and merge to `main`.
-2. Publish a GitHub release with a new matching tag, such as `v0.1.4`. The **Release** workflow attaches each binary as soon as it is built.
+2. Publish a GitHub release with a new matching tag, such as `v0.1.5`. The **Release** workflow attaches each binary as soon as it is built.
 
 If a build fails, for example because GitHub has no free macOS runners, open the run in the Actions tab and choose **Re-run failed jobs**. The other binaries stay on the release.
 

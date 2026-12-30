@@ -1,8 +1,17 @@
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::thread;
+
+/// A `.git` directory found by the scan.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct GitDir {
+    pub path: PathBuf,
+    /// Nothing was ever committed or staged, as after an accidental `git init`.
+    pub no_commits: bool,
+}
 
 /// Directories waiting to be read, shared by all workers.
 struct Queue {
@@ -16,7 +25,7 @@ struct Queue {
 /// Directories are read by several threads at once. Each worker goes depth-first
 /// through its own list and only touches the shared queue when it runs out of
 /// work, or when another worker has, so there is little locking.
-pub fn find_git_repos(start_path: &Path, git_dirs: &Mutex<Vec<PathBuf>>) {
+pub fn find_git_repos(start_path: &Path, git_dirs: &Mutex<Vec<GitDir>>) {
     let queue = Mutex::new(Queue {
         dirs: vec![start_path.to_path_buf()],
         busy: 0,
@@ -70,7 +79,7 @@ fn next_dir(queue: &Mutex<Queue>, work_added: &Condvar, idle: &AtomicUsize) -> O
     }
 }
 
-fn read_dir(dir: &Path, subdirs: &mut Vec<PathBuf>, git_dirs: &Mutex<Vec<PathBuf>>) {
+fn read_dir(dir: &Path, subdirs: &mut Vec<PathBuf>, git_dirs: &Mutex<Vec<GitDir>>) {
     // Skip directories that can't be read, such as those without permission.
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -82,11 +91,35 @@ fn read_dir(dir: &Path, subdirs: &mut Vec<PathBuf>, git_dirs: &Mutex<Vec<PathBuf
         }
         if entry.file_name() == ".git" {
             // Don't descend into .git: it can contain thousands of object files.
-            git_dirs.lock().unwrap().push(entry.path());
+            let path = entry.path();
+            let no_commits = has_no_objects(&path);
+            git_dirs.lock().unwrap().push(GitDir { path, no_commits });
         } else {
             subdirs.push(entry.path());
         }
     }
+}
+
+/// Whether the repository stores no objects at all, so it can't have commits.
+/// When in doubt the answer is `false`, so that history is never overlooked.
+pub fn has_no_objects(git_dir: &Path) -> bool {
+    let objects = git_dir.join("objects");
+    let Ok(entries) = fs::read_dir(&objects) else {
+        return false;
+    };
+    // `git init` creates only these two. Commits add others, or fill `pack`.
+    for entry in entries {
+        match entry {
+            Ok(entry) if entry.file_name() == "info" || entry.file_name() == "pack" => {}
+            _ => return false,
+        }
+    }
+    let pack_is_empty = match fs::read_dir(objects.join("pack")) {
+        Ok(mut packs) => packs.next().is_none(),
+        Err(err) => err.kind() == ErrorKind::NotFound,
+    };
+    // `info/alternates` points to objects stored in another repository.
+    pack_is_empty && !objects.join("info/alternates").exists()
 }
 
 #[cfg(test)]
@@ -97,9 +130,9 @@ mod tests {
     fn scan(root: &Path) -> Vec<PathBuf> {
         let found = Mutex::new(Vec::new());
         find_git_repos(root, &found);
-        let mut found = found.into_inner().unwrap();
+        let mut found: Vec<GitDir> = found.into_inner().unwrap();
         found.sort();
-        found
+        found.into_iter().map(|git_dir| git_dir.path).collect()
     }
 
     #[test]
@@ -144,5 +177,31 @@ mod tests {
         let root = TestDir::new("empty");
         assert!(scan(root.path()).is_empty());
         assert!(scan(&root.path().join("missing")).is_empty());
+    }
+
+    #[test]
+    fn recognises_repositories_without_commits() {
+        let root = TestDir::new("no-commits");
+        let init = |name: &str| {
+            let git = root.mkdir(&format!("{name}/.git"));
+            root.mkdir(&format!("{name}/.git/objects/info"));
+            root.mkdir(&format!("{name}/.git/objects/pack"));
+            git
+        };
+        assert!(has_no_objects(&init("new")));
+
+        let loose = init("loose");
+        root.mkdir("loose/.git/objects/ab");
+        assert!(!has_no_objects(&loose));
+
+        let packed = init("packed");
+        fs::write(packed.join("objects/pack/pack-1.pack"), "").unwrap();
+        assert!(!has_no_objects(&packed));
+
+        let shared = init("shared");
+        fs::write(shared.join("objects/info/alternates"), "/elsewhere").unwrap();
+        assert!(!has_no_objects(&shared));
+
+        assert!(!has_no_objects(&root.mkdir("broken/.git")));
     }
 }
