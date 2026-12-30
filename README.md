@@ -87,6 +87,8 @@ Run the tests with `cargo test`.
 ### Releasing
 
 1. Update the version in `Cargo.toml`, `Cargo.lock` and the badge in `docs/index.html`, and merge to `main`.
-2. Publish a GitHub release with a new matching tag, such as `v0.1.4`. The **Release** workflow builds the binaries and attaches them.
+2. Publish a GitHub release with a new matching tag, such as `v0.1.4`. The **Release** workflow attaches each binary as soon as it is built.
+
+If a build fails, for example because GitHub has no free macOS runners, open the run in the Actions tab and choose **Re-run failed jobs**. The other binaries stay on the release.
 
 To add binaries to an existing tag, run the **Release** workflow manually from the Actions tab.

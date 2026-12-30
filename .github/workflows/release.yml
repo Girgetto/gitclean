@@ -17,10 +17,31 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
+  release:
+    name: Prepare release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release if needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # The release already exists when the tag was made from the GitHub UI.
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --generate-notes
+
+  # Each build attaches its own file, so one platform failing, or waiting for a
+  # free runner, doesn't hold back the others.
   build:
     name: Build ${{ matrix.target }}
+    needs: release
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
     strategy:
+      fail-fast: false
       matrix:
         include:
           # musl builds are static, so they run on any Linux distribution.
@@ -59,32 +80,8 @@ jobs:
             tar czf "$GITHUB_WORKSPACE/gitclean-${{ matrix.target }}.tar.gz" gitclean
           fi
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: gitclean-${{ matrix.target }}
-          path: gitclean-${{ matrix.target }}.*
-          if-no-files-found: error
-
-  release:
-    name: Publish release
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-
-      - name: Attach binaries to the release
+      - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          # The release already exists when the tag was made from the GitHub UI.
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
-          else
-            gh release create "$TAG" dist/* --verify-tag --generate-notes
-          fi
+        run: gh release upload "$TAG" gitclean-${{ matrix.target }}.* --clobber
