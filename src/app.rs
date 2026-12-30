@@ -1,51 +1,103 @@
+use crate::navigator::{has_no_objects, GitDir};
 use crossterm::event::KeyCode;
-use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, PathBuf};
 
-/// What the user has selected and done. Folders are referred to by their index
-/// in the scan results, which only ever grow.
+/// How far PageUp and PageDown move.
+const PAGE: usize = 10;
+
+pub struct Repo {
+    pub git_dir: GitDir,
+    pub deleted: bool,
+}
+
+/// The list of repositories and what the user is doing with it.
 #[derive(Default)]
 pub struct App {
+    pub repos: Vec<Repo>,
     pub selected: usize,
-    pub deleted: HashSet<usize>,
-    /// The folder waiting for the user to confirm its deletion.
-    pub confirming: Option<PathBuf>,
+    pub scan_finished: bool,
+    /// Whether the user has pressed a key, so the selection is their choice.
+    touched: bool,
+    /// The user has to confirm deleting the selected repository.
+    pub confirming: bool,
     /// Why the last deletion failed.
     pub error: Option<String>,
     pub quit: bool,
 }
 
 impl App {
-    pub fn handle_key(&mut self, key: KeyCode, paths: &[PathBuf]) {
-        if let Some(path) = self.confirming.take() {
+    pub fn add(&mut self, git_dirs: impl IntoIterator<Item = GitDir>) {
+        self.repos.extend(git_dirs.into_iter().map(|git_dir| Repo {
+            git_dir,
+            deleted: false,
+        }));
+    }
+
+    /// Sorts the list, which arrives in no particular order. The repository
+    /// that the user selected stays selected.
+    pub fn finish_scan(&mut self) {
+        self.scan_finished = true;
+        let selected = self.selected().map(|repo| repo.git_dir.path.clone());
+        self.repos
+            .sort_by(|a, b| a.git_dir.path.cmp(&b.git_dir.path));
+        if let Some(path) = selected.filter(|_| self.touched) {
+            self.selected = self
+                .repos
+                .iter()
+                .position(|repo| repo.git_dir.path == path)
+                .unwrap_or(0);
+        }
+    }
+
+    pub fn selected(&self) -> Option<&Repo> {
+        self.repos.get(self.selected)
+    }
+
+    pub fn handle_key(&mut self, key: KeyCode) {
+        self.touched = true;
+        if self.confirming {
+            // Other keys keep asking: a stray key must neither delete nor dismiss.
             match key {
-                KeyCode::Char('y') => self.delete(&path),
-                KeyCode::Char('n') | KeyCode::Esc => {}
-                // Keep asking: a stray key must neither delete nor dismiss.
-                _ => self.confirming = Some(path),
+                KeyCode::Char('y') => self.delete_selected(),
+                KeyCode::Char('n') | KeyCode::Esc => self.confirming = false,
+                _ => {}
             }
             return;
         }
 
         self.error = None;
+        let last = self.repos.len().saturating_sub(1);
         match key {
             KeyCode::Char('q') => self.quit = true,
-            KeyCode::Char('d') if !self.deleted.contains(&self.selected) => {
-                self.confirming = paths.get(self.selected).cloned();
-            }
-            KeyCode::Down if self.selected + 1 < paths.len() => self.selected += 1,
-            KeyCode::Up => self.selected = self.selected.saturating_sub(1),
+            KeyCode::Char('d') => self.ask_to_delete(),
+            KeyCode::Down | KeyCode::Char('j') => self.selected = (self.selected + 1).min(last),
+            KeyCode::Up | KeyCode::Char('k') => self.selected = self.selected.saturating_sub(1),
+            KeyCode::PageDown => self.selected = (self.selected + PAGE).min(last),
+            KeyCode::PageUp => self.selected = self.selected.saturating_sub(PAGE),
+            KeyCode::Home => self.selected = 0,
+            KeyCode::End => self.selected = last,
             _ => {}
         }
     }
 
-    fn delete(&mut self, path: &Path) {
-        match fs::remove_dir_all(path) {
-            Ok(()) => {
-                self.deleted.insert(self.selected);
+    fn ask_to_delete(&mut self) {
+        if let Some(repo) = self.repos.get_mut(self.selected) {
+            if !repo.deleted {
+                // There may be commits since the scan, and the prompt says so.
+                repo.git_dir.no_commits = has_no_objects(&repo.git_dir.path);
+                self.confirming = true;
             }
-            Err(err) => self.error = Some(format!("Could not delete {}: {err}", path.display())),
+        }
+    }
+
+    fn delete_selected(&mut self) {
+        self.confirming = false;
+        let Some(repo) = self.repos.get_mut(self.selected) else {
+            return;
+        };
+        match fs::remove_dir_all(&repo.git_dir.path) {
+            Ok(()) => repo.deleted = true,
+            Err(err) => self.error = Some(format!("Could not delete it: {err}")),
         }
     }
 }
@@ -54,83 +106,146 @@ impl App {
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+    use std::path::PathBuf;
 
-    fn press(app: &mut App, keys: &str, paths: &[PathBuf]) {
+    fn app(paths: &[&PathBuf]) -> App {
+        let mut app = App::default();
+        app.add(paths.iter().map(|path| GitDir {
+            path: path.to_path_buf(),
+            no_commits: false,
+        }));
+        app
+    }
+
+    fn press(app: &mut App, keys: &str) {
         for key in keys.chars() {
-            app.handle_key(KeyCode::Char(key), paths);
+            app.handle_key(KeyCode::Char(key));
         }
     }
 
     #[test]
     fn deletes_only_after_confirming() {
         let root = TestDir::new("confirm");
-        let paths = [root.mkdir("a/.git"), root.mkdir("b/.git")];
+        let (a, b) = (root.mkdir("a/.git"), root.mkdir("b/.git"));
         fs::write(root.path().join("b/file.txt"), "keep").unwrap();
-        let mut app = App::default();
+        let mut app = app(&[&a, &b]);
 
-        app.handle_key(KeyCode::Down, &paths);
-        press(&mut app, "d", &paths);
-        assert_eq!(app.confirming.as_ref(), Some(&paths[1]));
-        assert!(paths[1].exists());
+        app.handle_key(KeyCode::Down);
+        press(&mut app, "d");
+        assert!(app.confirming && b.exists());
 
-        press(&mut app, "y", &paths);
-        assert!(app.confirming.is_none());
-        assert!(!paths[1].exists());
+        press(&mut app, "y");
+        assert!(!app.confirming && !b.exists());
         assert!(root.path().join("b/file.txt").exists());
-        assert!(paths[0].exists());
-        assert_eq!(app.deleted, HashSet::from([1]));
+        assert!(a.exists());
+        assert!(!app.repos[0].deleted && app.repos[1].deleted);
     }
 
     #[test]
     fn cancelling_and_stray_keys_do_not_delete() {
         let root = TestDir::new("cancel");
-        let paths = [root.mkdir("a/.git"), root.mkdir("b/.git")];
-        let mut app = App::default();
+        let (a, b) = (root.mkdir("a/.git"), root.mkdir("b/.git"));
+        let mut app = app(&[&a, &b]);
 
-        press(&mut app, "dn", &paths);
-        assert!(app.confirming.is_none());
+        press(&mut app, "dn");
+        assert!(!app.confirming);
 
-        press(&mut app, "d", &paths);
-        app.handle_key(KeyCode::Esc, &paths);
-        assert!(app.confirming.is_none());
+        press(&mut app, "d");
+        app.handle_key(KeyCode::Esc);
+        assert!(!app.confirming);
 
-        press(&mut app, "ddq", &paths);
-        app.handle_key(KeyCode::Enter, &paths);
-        app.handle_key(KeyCode::Down, &paths);
-        assert_eq!(app.confirming.as_ref(), Some(&paths[0]));
+        press(&mut app, "ddqj");
+        app.handle_key(KeyCode::Enter);
+        app.handle_key(KeyCode::Down);
+        assert!(app.confirming && !app.quit);
         assert_eq!(app.selected, 0);
-        assert!(!app.quit);
-        assert!(paths[0].exists() && app.deleted.is_empty());
+        assert!(a.exists() && !app.repos[0].deleted);
     }
 
     #[test]
     fn y_without_a_prompt_does_nothing() {
         let root = TestDir::new("stray-y");
-        let paths = [root.mkdir("a/.git")];
-        let mut app = App::default();
-        press(&mut app, "y", &paths);
-        assert!(paths[0].exists());
+        let a = root.mkdir("a/.git");
+        press(&mut app(&[&a]), "y");
+        assert!(a.exists());
     }
 
     #[test]
     fn does_not_prompt_for_nothing_or_for_deleted_folders() {
         let root = TestDir::new("no-prompt");
-        let mut app = App::default();
-        press(&mut app, "d", &[]);
-        assert!(app.confirming.is_none());
+        let mut empty = app(&[]);
+        press(&mut empty, "djk");
+        assert!(!empty.confirming);
 
-        let paths = [root.mkdir("a/.git")];
-        press(&mut app, "dyd", &paths);
-        assert!(app.confirming.is_none());
+        let mut app = app(&[&root.mkdir("a/.git")]);
+        press(&mut app, "dyd");
+        assert!(!app.confirming);
     }
 
     #[test]
     fn failed_deletion_is_reported_and_not_marked_deleted() {
         let root = TestDir::new("failure");
-        let paths = [root.path().join("missing/.git")];
-        let mut app = App::default();
-        press(&mut app, "dy", &paths);
+        let mut app = app(&[&root.path().join("missing/.git")]);
+        press(&mut app, "dy");
         assert!(app.error.is_some());
-        assert!(app.deleted.is_empty());
+        assert!(!app.repos[0].deleted);
+    }
+
+    #[test]
+    fn navigation_stays_within_the_list() {
+        let paths: Vec<_> = (0..15).map(|i| PathBuf::from(format!("{i}"))).collect();
+        let mut app = app(&paths.iter().collect::<Vec<_>>());
+        for (key, expected) in [
+            (KeyCode::Up, 0),
+            (KeyCode::PageDown, 10),
+            (KeyCode::PageDown, 14),
+            (KeyCode::Down, 14),
+            (KeyCode::PageUp, 4),
+            (KeyCode::Home, 0),
+            (KeyCode::End, 14),
+        ] {
+            app.handle_key(key);
+            assert_eq!(app.selected, expected, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn sorting_keeps_the_selection_the_prompt_and_deleted_marks() {
+        let root = TestDir::new("sorting");
+        let (c, a, b) = (
+            root.mkdir("c/.git"),
+            root.mkdir("a/.git"),
+            root.mkdir("b/.git"),
+        );
+        let mut app = app(&[&c, &a, &b]);
+        press(&mut app, "dyjd");
+        assert!(app.confirming);
+
+        app.finish_scan();
+        let order: Vec<_> = app.repos.iter().map(|r| &r.git_dir.path).collect();
+        assert_eq!(order, [&a, &b, &c]);
+        assert!(app.repos[2].deleted);
+
+        press(&mut app, "y");
+        assert!(!a.exists() && b.exists());
+    }
+
+    #[test]
+    fn sorting_starts_at_the_top_if_no_key_was_pressed() {
+        let mut app = app(&[&PathBuf::from("b"), &PathBuf::from("a")]);
+        app.finish_scan();
+        assert_eq!(app.selected, 0);
+        assert_eq!(app.repos[0].git_dir.path, PathBuf::from("a"));
+    }
+
+    #[test]
+    fn prompt_checks_for_commits_made_since_the_scan() {
+        let root = TestDir::new("recheck");
+        let a = root.mkdir("a/.git");
+        let mut app = app(&[&a]);
+        app.repos[0].git_dir.no_commits = true;
+        root.mkdir("a/.git/objects/ab");
+        press(&mut app, "d");
+        assert!(!app.repos[0].git_dir.no_commits);
     }
 }

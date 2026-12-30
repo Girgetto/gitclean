@@ -17,6 +17,8 @@
       --muted: #8b949e;
       --code-bg: #1f2937;
       --header-bg: #010409;
+      --t-cyan: #76e3ea;
+      --t-yellow: #e3b341;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -209,14 +211,20 @@
     }
 
     .app-table {
+      position: relative;
       border: 1px solid #6e7681;
+      border-radius: 6px;
       min-height: 15.3em;
-      padding: 0.2em 0;
+      padding: 0.85em 0;
     }
 
-    .app-head { padding-left: 2ch; margin-bottom: 0.85em; font-weight: 700; }
-    .app-row { white-space: pre; }
-    .app-row.sel { background: var(--text); color: #0c1117; }
+    .app-row { display: flex; justify-content: space-between; padding-right: 1ch; white-space: pre; }
+    .app-row .flag { color: var(--t-yellow); }
+    .app-row.gone { color: #6e7681; }
+    .app-row.gone span:first-child { text-decoration: line-through; }
+    .app-row.sel, .app-row.sel .flag { background: var(--text); color: #0c1117; }
+    .app-row.sel.gone { background: #6e7681; }
+    .app-logo, .app-status b { color: var(--t-cyan); }
     .app-screen { position: relative; }
 
     .app-confirm {
@@ -228,22 +236,27 @@
       padding: 1.3em 1ch;
       background: #0c1117;
       border: 1px solid var(--danger);
+      border-radius: 6px;
       text-align: center;
     }
 
     .app-confirm[hidden] { display: none; }
 
     /* Titles sit on the border, as they do in the terminal. */
-    .app-confirm .title {
+    .app-table .title, .app-confirm .title {
       position: absolute;
       top: -0.85em;
       left: 1ch;
       padding: 0 1ch;
       background: #0c1117;
-      color: var(--danger);
+      font-weight: 700;
+      white-space: nowrap;
     }
 
-    .app-confirm .title.bottom { top: auto; bottom: -0.85em; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+    .app-table .title { color: var(--t-cyan); }
+    .app-table .title.bottom { top: auto; bottom: -0.85em; font-weight: 400; }
+    .app-table .title.right { left: auto; right: 1ch; }
+    .app-confirm .title.bottom { top: auto; bottom: -0.85em; left: 50%; transform: translateX(-50%); }
 
     .app-status { text-align: center; margin-top: 0.75rem; }
 
@@ -530,7 +543,6 @@
       section { padding: 3rem 1rem; }
       .hero h1 { font-size: 2rem; }
       .terminal-body { padding: 1rem 0.75rem; }
-      .app-status { min-height: 3.4em; }
       nav { padding: 0.75rem 1rem; }
       .nav-links { gap: 0.75rem; }
       .nav-links a { font-size: 0.82rem; }
@@ -560,7 +572,7 @@
 
 <!-- HERO -->
 <header class="hero">
-  <div class="hero-badge">Open Source &mdash; v0.1.3</div>
+  <div class="hero-badge">Open Source &mdash; v0.1.4</div>
 
   <h1>Clean up your<br><span>stale .git directories</span></h1>
   <p>
@@ -589,7 +601,7 @@
       <span class="dot dot-green"></span>
       <span class="terminal-title">~/projects</span>
     </div>
-    <div class="terminal-body" role="img" aria-label="Demo: gitclean is run in a projects folder and lists five .git folders as it finds them. Two are selected with the arrow keys and deleted with the d key, then confirmed with y. After quitting, the project files are still there.">
+    <div class="terminal-body" role="img" aria-label="Demo: gitclean is run in a projects folder and lists five .git folders as it finds them. One, in a photos folder, is marked as having no commits. It is selected with the arrow keys, deleted with the d key and confirmed with y. After quitting, the project files are still there.">
       <div class="screen shell" id="demo-shell"></div>
       <div class="screen app-screen on" id="demo-app">
 <pre class="app-logo">  _____ _ _    _____ _
@@ -599,20 +611,22 @@
 | |__| | | |_| |____| |  __/ (_| | | | |
  \_____|_|\__|\_____|_|\___|\__,_|_| |_|</pre>
         <div class="app-table">
-          <div class="app-head">Directories</div>
+          <span class="title">/home/me/projects</span>
           <div id="demo-rows">
-          <div class="app-row sel">&gt;&gt;/home/me/projects/old-website/.git</div>
-          <div class="app-row">  /home/me/projects/archive/2021/.git</div>
-          <div class="app-row">  /home/me/projects/archive/demo-app/.git</div>
-          <div class="app-row">  /home/me/projects/tmp/experiment/.git</div>
-          <div class="app-row">  /home/me/projects/my-app/.git</div>
+            <div class="app-row sel"><span>&gt; archive/2021/.git</span></div>
+            <div class="app-row"><span>  archive/demo-app/.git</span></div>
+            <div class="app-row"><span>  my-app/.git</span></div>
+            <div class="app-row"><span>  old-website/.git</span></div>
+            <div class="app-row"><span>  photos/.git</span><span class="flag">no commits</span></div>
           </div>
+          <span class="title bottom left" id="demo-found">5 found</span>
+          <span class="title bottom right" id="demo-pos">1 of 5</span>
         </div>
-        <div class="app-status" id="demo-status">q: quit | d: delete | up/down: navigate</div>
+        <div class="app-status" id="demo-status"><b>up/down</b> move &nbsp; <b>d</b> delete &nbsp; <b>q</b> quit</div>
         <div class="app-confirm" id="demo-confirm" hidden>
           <span class="title">Delete this .git folder?</span>
           <strong id="demo-confirm-path"></strong><br><br>
-          This permanently deletes the repository's local history.<br>
+          <span id="demo-confirm-text"></span><br>
           Your other files are not touched.
           <span class="title bottom">y: delete | n: cancel</span>
         </div>
@@ -651,9 +665,9 @@
       <p>Folders appear as they are found, and you can start working before the scan finishes.</p>
     </div>
     <div class="feature-card">
-      <div class="feature-icon">&#128421;&#65039;</div>
-      <h3>Interactive TUI</h3>
-      <p>A full terminal UI built with <strong>ratatui</strong>: a scrollable list and just a few keys to learn.</p>
+      <div class="feature-icon">&#128064;</div>
+      <h3>Spots accidents</h3>
+      <p>Repositories without a single commit, as left by a stray <code>git init</code>, are marked <strong>no commits</strong>.</p>
     </div>
     <div class="feature-card">
       <div class="feature-icon">&#128274;</div>
@@ -914,10 +928,12 @@
   (() => {
     const $ = id => document.getElementById(id);
     const shell = $('demo-shell'), app = $('demo-app'), rows = $('demo-rows');
-    const status = $('demo-status'), key = $('demo-key'), caption = $('demo-caption');
+    const status = $('demo-status').style, key = $('demo-key'), caption = $('demo-caption');
     const toggle = $('demo-toggle'), confirm = $('demo-confirm');
-    const keys = 'q: quit | d: delete | up/down: navigate';
-    const paths = [...rows.children].map(r => r.textContent.slice(2));
+    const repos = [...rows.children].map(r => ({
+      path: r.firstElementChild.textContent.slice(2),
+      flag: r.children[1] ? 'no commits' : '',
+    }));
 
     let found, selected, deleted, cursor;
 
@@ -933,19 +949,32 @@
     }
 
     function draw(scanning) {
-      rows.replaceChildren(...paths.slice(0, found).map((path, i) => {
-        const row = document.createElement('div');
-        row.className = 'app-row' + (i === selected ? ' sel' : '');
-        row.textContent = (i === selected ? '>>' : '  ') + (deleted.has(i) ? '[deleted] ' : '') + path;
+      rows.replaceChildren(...repos.slice(0, found).map(({ path, flag }, i) => {
+        const row = document.createElement('div'), name = document.createElement('span');
+        const label = document.createElement('span');
+        row.className = 'app-row' + (i === selected ? ' sel' : '') + (deleted.has(i) ? ' gone' : '');
+        name.textContent = (i === selected ? '> ' : '  ') + path;
+        label.className = deleted.has(i) ? '' : 'flag';
+        label.textContent = deleted.has(i) ? 'deleted   ' : flag;
+        row.append(name, label);
         return row;
       }));
-      status.textContent = scanning ? `Scanning... (${found} found) | ${keys}` : keys;
+      $('demo-found').textContent = scanning ? `Scanning... ${found} found` : `${found} found`;
+      $('demo-pos').textContent = found ? `${selected + 1} of ${found}` : '';
+      $('demo-pos').hidden = !found;
     }
 
     const type = text => [...text].map(c => [() => print(c), 70]);
     const down = () => { press('↓'); selected++; draw(); };
-    const ask = () => { press('d'); $('demo-confirm-path').textContent = paths[selected]; confirm.hidden = false; };
-    const yes = () => { press('y'); confirm.hidden = true; deleted.add(selected); draw(); };
+    const ask = () => { press('d'); 
+      $('demo-confirm-path').textContent = '/home/me/projects/' + repos[selected].path;
+      $('demo-confirm-text').textContent = repos[selected].flag
+        ? 'This repository has no commits, so no history is lost.'
+        : "This permanently deletes the repository's local history.";
+      status.visibility = 'hidden';
+      confirm.hidden = false;
+    };
+    const yes = () => { press('y'); confirm.hidden = true; status.visibility = ''; deleted.add(selected); draw(); };
 
     const steps = [
       [() => {
@@ -954,26 +983,26 @@
         cursor.className = 'cursor';
         shell.replaceChildren(cursor);
         print('$ ', 'ps');
-        show(shell); press(''); confirm.hidden = true;
+        show(shell); press(''); confirm.hidden = true; status.visibility = '';
         say('Run gitclean in the folder you want to clean.');
       }, 1200],
       ...type('gitclean'),
       [() => {}, 500],
       [() => { show(app); draw(true); say('It lists every .git folder as it finds them.'); }, 600],
-      ...paths.map(() => [() => { found++; draw(true); }, 500]),
-      [() => { draw(); say('Pick one with the arrow keys.'); }, 1400],
+      ...repos.map(() => [() => { found++; draw(true); }, 500]),
+      [() => { draw(); say('No commits: maybe an accidental git init.'); }, 3000],
+      [() => { down(); say('Go to it with the arrow keys.'); }, 450],
+      [down, 450],
+      [down, 450],
       [down, 900],
       [() => press(''), 500],
       [() => { ask(); say('Press d to delete it, then confirm.'); }, 2600],
       [() => { yes(); say('Press y, and the .git folder is deleted.'); }, 1700],
-      [() => { down(); say('Repeat for any others you no longer need.'); }, 900],
-      [ask, 1300],
-      [yes, 1200],
       [() => { press('q'); say('Press q to quit.'); }, 1200],
       [() => { show(shell); press(''); print('\n'); print('$ ', 'ps'); say('Only the .git folder is gone. Your files are still there.'); }, 900],
-      ...type('ls -A archive/2021'),
+      ...type('ls -A photos'),
       [() => {}, 500],
-      [() => { print('\nREADME.md  index.html  style.css\n'); print('$ ', 'ps'); }, 4000],
+      [() => { print('\nbeach.jpg  birthday.jpg  sunset.jpg\n'); print('$ ', 'ps'); }, 4000],
     ];
 
     let next = 0, timer = null, wanted = false, visible = true;
